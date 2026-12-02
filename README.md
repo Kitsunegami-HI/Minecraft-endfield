@@ -45,7 +45,7 @@
 - 加载时游戏的着色器、实体渲染、字体都还没准备好，所以全部自己来：
   - 着色器的 json 和源码从 jar 里直接读，自己建 `ShaderInstance`（`ShaderFiles`）；
   - Alex 用原版玩家模型手动摆姿势，只画进一张 2 倍分辨率的离屏贴图当蒙版，不带任何纹理和明暗（`AlexRig`、`LoginScene`）；
-  - 一个全屏通道合成底色、点阵地面、光晕，以及剪影里的全景（`composite.fsh`）；
+  - 一个全屏通道合成底色、点阵地面、光晕，以及剪影里的全景（`login_composite.fsh`）；
   - 文字用 Java2D 画成贴图（`TextBaker`）。
 - 徽标、标题、图标由 `tools/GenAssets.java` 生成（大字是自己用折线骨架画的，不依赖字体），`./gradlew genAssets` 可重新生成。
 
