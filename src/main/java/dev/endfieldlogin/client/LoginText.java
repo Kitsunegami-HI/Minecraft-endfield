@@ -28,7 +28,7 @@ final class LoginText {
             neo = "?";
         }
         mods = count;
-        version = ("MC_" + SharedConstants.getCurrentVersion().name() + "_NEOFORGE_" + neo + "_ENDFIELD_LOGIN").toUpperCase(Locale.ROOT);
+        version = ("MC_" + SharedConstants.getCurrentVersion().getName() + "_NEOFORGE_" + neo + "_ENDFIELD_LOGIN").toUpperCase(Locale.ROOT);
     }
 
     String progress(int packs, float progress) {

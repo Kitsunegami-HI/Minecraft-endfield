@@ -14,7 +14,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * 启动画面上的文字。加载过程中游戏自己的字体还没载入，而且像素字体也不是这种界面的味道，
@@ -103,10 +103,10 @@ public final class TextBaker implements AutoCloseable {
                 for (int y = 0; y < h; y++) {
                     for (int x = 0; x < w; x++) {
                         int a = img.getRGB(x, y) >>> 24;
-                        image.setPixel(x, y, a << 24 | 0xFFFFFF);
+                        image.setPixelRGBA(x, y, a << 24 | 0xFFFFFF);
                     }
                 }
-                GpuImage gpu = GpuImage.upload("endfield_login text", image, false, true);
+                GpuImage gpu = GpuImage.upload(image, false, true);
                 return new Baked(gpu, pad + fm.getAscent(), h, advance + pad * 2f);
             }
         } catch (Throwable t) {

@@ -6,10 +6,11 @@ import com.mojang.math.Axis;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.builders.CubeDeformation;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
-import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.LivingEntity;
 
 /**
  * 坐着的 Alex。直接用原版的玩家模型（不经过实体渲染：加载时实体渲染器还没准备好），姿势全部在这里手动摆：
@@ -36,7 +37,7 @@ public final class AlexRig {
     /** 地面往后退的速度（格/秒），和步子对上，脚不会在地上打滑。 */
     public static final float GROUND_SPEED = WALK_SPEED / 4 * 20;
 
-    private final PlayerModel model;
+    private final PlayerModel<LivingEntity> model;
     private final RandomSource random = RandomSource.create();
 
     /** 1 坐着，0 站着。 */
@@ -59,7 +60,10 @@ public final class AlexRig {
     private enum Action {NONE, LOOK_UP, SWING_LEGS, STRETCH, WAVE, SCRATCH, LEAN_BACK}
 
     public AlexRig(boolean slim) {
-        this.model = new PlayerModel(LayerDefinition.create(PlayerModel.createMesh(CubeDeformation.NONE, slim), 64, 64).bakeRoot(), slim);
+        this.model = new PlayerModel<>(LayerDefinition.create(PlayerModel.createMesh(CubeDeformation.NONE, slim), 64, 64).bakeRoot(), slim);
+        // 1.21.1 的模型默认按幼年体画（原版每帧由实体渲染器改），这里不经过实体渲染，要自己设成成年
+        this.model.young = false;
+        this.model.riding = false;
     }
 
     /** 往前推进 {@code dt} 秒。 */
@@ -104,8 +108,11 @@ public final class AlexRig {
 
     /** 摆好这一帧的姿势。 */
     public void pose() {
-        model.resetPose();
-        PlayerModel m = model;
+        PlayerModel<LivingEntity> m = model;
+        for (ModelPart part : new ModelPart[]{m.head, m.hat, m.body, m.jacket, m.rightArm, m.leftArm, m.rightSleeve, m.leftSleeve,
+                m.rightLeg, m.leftLeg, m.rightPants, m.leftPants}) {
+            part.resetPose();
+        }
         float s = sit, w = walk;
         float breathe = (float) Math.sin(time * Math.PI * 2 / 3.6);
 
@@ -184,6 +191,14 @@ public final class AlexRig {
                 default -> {}
             }
         }
+
+        // 1.21.1 的外层（帽子、外套、袖子、裤腿）是独立的部件，原版在 setupAnim 里让它们跟着里层动，这里照做
+        m.hat.copyFrom(m.head);
+        m.jacket.copyFrom(m.body);
+        m.rightSleeve.copyFrom(m.rightArm);
+        m.leftSleeve.copyFrom(m.leftArm);
+        m.rightPants.copyFrom(m.rightLeg);
+        m.leftPants.copyFrom(m.leftLeg);
     }
 
     /** 人在世界里往上抬了多少：坐着时放低。 */

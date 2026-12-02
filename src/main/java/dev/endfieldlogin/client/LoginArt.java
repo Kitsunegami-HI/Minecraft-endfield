@@ -2,7 +2,7 @@ package dev.endfieldlogin.client;
 
 import dev.endfieldlogin.EndfieldLogin;
 import dev.endfieldlogin.client.render.GpuImage;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * 画面上的几张设计好的图（tools/GenAssets.java 生成）。都从 jar 里直接读：首次加载时资源还没载完。

@@ -5,8 +5,8 @@ plugins {
 
 group = 'dev.endfieldlogin'
 version = mod_version
-base { archivesName = mod_id }
-java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+base { archivesName = "${mod_id}-1.21.1" }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 neoForge {
     version = neo_version
@@ -28,6 +28,6 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 tasks.register('genAssets', Exec) {
     group = 'endfield'
     description = 'Regenerate logo/title textures with tools/GenAssets.java'
-    def launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    def launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     doFirst { commandLine launcher.get().executablePath.asFile.absolutePath, 'tools/GenAssets.java', 'src/main/resources/assets/endfield_login/textures/gui/login' }
 }

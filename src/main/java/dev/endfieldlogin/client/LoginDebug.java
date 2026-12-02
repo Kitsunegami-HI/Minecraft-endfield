@@ -6,7 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.resources.ReloadInstance;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Unit;
-import net.minecraft.util.Util;
+import net.minecraft.Util;
 
 /**
  * 开发和调画面时用的开关，系统属性 {@code -Dendfield_login.debug=...}（逗号分隔）：

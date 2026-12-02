@@ -1,8 +1,8 @@
 {
   "required": true,
   "package": "dev.endfieldlogin.mixin",
-  "compatibilityLevel": "JAVA_25",
+  "compatibilityLevel": "JAVA_21",
   "mixins": [],
-  "client": ["MinecraftMixin", "LoadingOverlayAccessor"],
+  "client": ["MinecraftMixin", "LoadingOverlayAccessor", "NeoForgeLoadingOverlayAccessor", "InputMixins$Mouse", "InputMixins$Keyboard"],
   "injectors": {"defaultRequire": 1}
 }

@@ -1,23 +1,45 @@
-#version 330
+#version 150
 
 // 启动画面的底层：浅灰的底、远去的点阵地面、光晕，和人形剪影里的风景。
-// 风景用另一台只转不动的相机去采样立方体贴图（和原版标题界面的全景图同一种），所以人怎么动、镜头怎么走，
+// 风景用另一台只转不动的相机去采样全景图（和原版标题界面的全景图同一种），所以人怎么动、镜头怎么走，
 // 剪影里的风景都只是缓缓横移，像透过人形的窗口看出去。
 
 uniform sampler2D ModelSampler;     // 只用 A：人的蒙版，按 2 倍分辨率画的
-uniform samplerCube PanoramaSampler;
+// 全景图的六个面，和原版 1.21.1 的 CubeMap 一样是六张独立的贴图（panorama_0..5）
+uniform sampler2D Face0;
+uniform sampler2D Face1;
+uniform sampler2D Face2;
+uniform sampler2D Face3;
+uniform sampler2D Face4;
+uniform sampler2D Face5;
 
-layout(std140) uniform LoginScene {
-    mat4 InvViewProj;   // 人的镜头：裁剪空间 → 世界
-    mat4 PanoRot;       // 风景相机的视线 → 立方体贴图的方向
-    vec4 CamPos;        // xyz 镜头位置，w 时间（秒）
-    vec4 Screen;        // xy 像素尺寸，zw 它们的倒数
-    vec4 Pano;          // x 风景相机半视角的正切，y 宽高比，z 地面滚动，w 地面的不透明度
-    vec4 Flare;         // xy 光晕中心（0..1，y 向上），z 光晕强度，w 标题阶段的程度
-    vec4 Look;          // x 背景等高线，y 扫描线，z 近裁剪面的深度值（-1 或 0），w 逆光强度
-    vec4 RimColor;      // 逆光和光晕的颜色
-    vec4 Glitch;        // x 扰动强度（0 是没有），y 这一下的随机种子
-};
+uniform mat4 InvViewProj;   // 人的镜头：裁剪空间 → 世界
+uniform mat4 PanoRot;       // 风景相机的视线 → 立方体的方向（和原版画全景时顶点的坐标同一个空间）
+uniform vec4 CamPos;        // xyz 镜头位置，w 时间（秒）
+uniform vec4 Screen;        // xy 像素尺寸，zw 它们的倒数
+uniform vec4 Pano;          // x 风景相机半视角的正切，y 宽高比，z 地面滚动，w 地面的不透明度
+uniform vec4 Flare;         // xy 光晕中心（0..1，y 向上），z 光晕强度，w 标题阶段的程度
+uniform vec4 Look;          // x 背景等高线，y 扫描线，z 近裁剪面的深度值（-1 或 0），w 逆光强度
+uniform vec4 RimColor;      // 逆光和光晕的颜色
+uniform vec4 Glitch;        // x 扰动强度（0 是没有），y 这一下的随机种子
+
+// 按方向取全景：先看哪根轴最长决定是哪一面，再按原版 CubeMap 给每个面顶点的 UV 换算成面上的坐标
+vec3 panorama(vec3 p) {
+    vec3 a = abs(p);
+    if (a.z >= a.x && a.z >= a.y) {
+        vec3 q = p / a.z;
+        return p.z > 0.0 ? texture(Face0, vec2((q.x + 1.0) * 0.5, (q.y + 1.0) * 0.5)).rgb
+                         : texture(Face2, vec2((1.0 - q.x) * 0.5, (q.y + 1.0) * 0.5)).rgb;
+    }
+    if (a.x >= a.y) {
+        vec3 q = p / a.x;
+        return p.x > 0.0 ? texture(Face1, vec2((1.0 - q.z) * 0.5, (q.y + 1.0) * 0.5)).rgb
+                         : texture(Face3, vec2((q.z + 1.0) * 0.5, (q.y + 1.0) * 0.5)).rgb;
+    }
+    vec3 q = p / a.y;
+    return p.y < 0.0 ? texture(Face4, vec2((q.x + 1.0) * 0.5, (q.z + 1.0) * 0.5)).rgb
+                     : texture(Face5, vec2((q.x + 1.0) * 0.5, (1.0 - q.z) * 0.5)).rgb;
+}
 
 in vec2 texCoord;
 out vec4 fragColor;
@@ -167,11 +189,11 @@ void main() {
         vec3 side = normalize(cross(dir, vec3(0.0, 1.0, 0.0)) + vec3(1e-4));
         vec3 up = normalize(cross(side, dir));
         float blur = 0.0045;
-        vec3 scenery = texture(PanoramaSampler, dir).rgb * 0.4
-                     + texture(PanoramaSampler, dir + side * blur).rgb * 0.15
-                     + texture(PanoramaSampler, dir - side * blur).rgb * 0.15
-                     + texture(PanoramaSampler, dir + up * blur).rgb * 0.15
-                     + texture(PanoramaSampler, dir - up * blur).rgb * 0.15;
+        vec3 scenery = panorama(dir) * 0.4
+                     + panorama(dir + side * blur) * 0.15
+                     + panorama(dir - side * blur) * 0.15
+                     + panorama(dir + up * blur) * 0.15
+                     + panorama(dir - up * blur) * 0.15;
         // 偏冷、亮一点、稍微褪色：终末地那种发蓝的天光
         scenery = mix(scenery, scenery * vec3(0.88, 0.97, 1.08), 0.6);
         scenery = mix(scenery, vec3(dot(scenery, vec3(0.3, 0.59, 0.11))), 0.15);
@@ -179,6 +201,9 @@ void main() {
         // 只有形状：剪影里不带模型自己的任何纹理和明暗，只按屏幕高度往下渐暗（脚边暗、头顶亮）
         float lower = mix(0.5, 1.0, smoothstep(0.04, 0.72, uv.y));
         vec3 inside = scenery * lower;
+        // 全景图里接近白色的天空会和浅灰的底融成一片，剪影就看不出形状了：太亮的地方压暗一点、偏成天蓝
+        float bright = dot(inside, vec3(0.2126, 0.7152, 0.0722));
+        inside = mix(inside, inside * vec3(0.70, 0.82, 0.97), smoothstep(0.55, 0.92, bright));
 
         // 朝着光的那一侧描一道细亮边：往光源方向挪几个像素，那里已经出了剪影就是边
         vec2 toward = (Flare.xy - suv) * Screen.xy;

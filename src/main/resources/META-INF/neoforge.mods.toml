@@ -1,3 +1,5 @@
+modLoader="javafml"
+loaderVersion="[4,)"
 license="MIT"
 
 [[mixins]]
@@ -15,13 +17,13 @@ description='''
 [[dependencies.endfield_login]]
 modId="neoforge"
 type="required"
-versionRange="[26.1.2,)"
+versionRange="[21.1.0,)"
 ordering="NONE"
 side="CLIENT"
 
 [[dependencies.endfield_login]]
 modId="minecraft"
 type="required"
-versionRange="[26.1.2]"
+versionRange="[1.21.1]"
 ordering="NONE"
 side="CLIENT"

@@ -1,9 +1,6 @@
 package dev.endfieldlogin.client;
 
 import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuTextureView;
 import dev.endfieldlogin.EndfieldLogin;
 import dev.endfieldlogin.LoginConfig;
 import dev.endfieldlogin.client.render.AlexRig;
@@ -11,19 +8,22 @@ import dev.endfieldlogin.client.render.GpuImage;
 import dev.endfieldlogin.client.render.LoginScene;
 import dev.endfieldlogin.client.render.TextBaker;
 import dev.endfieldlogin.mixin.LoadingOverlayAccessor;
+import dev.endfieldlogin.mixin.NeoForgeLoadingOverlayAccessor;
 import java.util.Optional;
 import java.util.function.Consumer;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.server.packs.resources.ReloadInstance;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.Util;
+import net.neoforged.fml.earlydisplay.DisplayWindow;
+import net.neoforged.fml.loading.progress.ProgressMeter;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * 游戏启动时的那块加载画面，换成终末地登录画面的样子。分四段：
@@ -37,6 +37,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>继承原版的 {@link LoadingOverlay}：游戏里有几处靠 "当前是不是加载画面" 来推迟别的资源重载，要让它们照旧认出来。
  * 加载出错时不等点击，直接交回原版的处理（回滚资源包，换上原版加载画面）。
+ *
+ * <p>1.21.1 的 NeoForge 启动时用的是它自己的 {@code NeoForgeLoadingOverlay}（在游戏窗口里接着画早期加载画面），
+ * 它结束时要关掉早期窗口那一套（{@code DisplayWindow#close}）。换掉它以后由这里在退场时代为收尾。
  */
 public final class LoginOverlay extends LoadingOverlay {
     /** 加载太快时也至少放这么久的加载段，免得一闪而过。 */
@@ -62,6 +65,8 @@ public final class LoginOverlay extends LoadingOverlay {
     private @Nullable LoginScene scene;
     private boolean sceneFailed;
     private @Nullable LoginArt art;
+    private @Nullable DisplayWindow earlyWindow;
+    private @Nullable ProgressMeter earlyProgress;
 
     private long lastNanos = Util.getNanos();
     /** 从画面出现算起的秒数。 */
@@ -95,7 +100,12 @@ public final class LoginOverlay extends LoadingOverlay {
         }
         EndfieldLogin.LOG.info("Replacing the startup loading screen with the Endfield login screen");
         try {
-            return new LoginOverlay(mc, vanilla.endfieldLogin$reload(), vanilla.endfieldLogin$onFinish(), LoginDebug.minLoadingSeconds());
+            LoginOverlay login = new LoginOverlay(mc, vanilla.endfieldLogin$reload(), vanilla.endfieldLogin$onFinish(), LoginDebug.minLoadingSeconds());
+            if (overlay instanceof NeoForgeLoadingOverlayAccessor neo) {
+                login.earlyWindow = neo.endfieldLogin$displayWindow();
+                login.earlyProgress = neo.endfieldLogin$progressMeter();
+            }
+            return login;
         } catch (Throwable t) {
             EndfieldLogin.LOG.error("Could not set up the login screen, keeping the vanilla one", t);
             return overlay;
@@ -105,14 +115,14 @@ public final class LoginOverlay extends LoadingOverlay {
     // ------------------------------------------------------------------ 输入
 
     /** 点击（或回车、空格）：标题出来以后才算数；加载期间点了也吞掉，不让它落到后面的界面上。 */
-    void requestContinue() {
+    public void requestContinue() {
         if (transitionAt >= 0 && time - transitionAt >= CLICKABLE) continueRequested = true;
     }
 
     // ------------------------------------------------------------------ 逻辑
 
-    @Override
-    public void tick() {
+    /** 加载结束了没有；结束且点过继续（或者出错）就把结果交给游戏。1.21.1 的加载画面没有 tick，每帧画之前调。 */
+    private void checkDone() {
         if (finished || !reload.isDone()) return;
         Throwable failure = null;
         try {
@@ -133,10 +143,21 @@ public final class LoginOverlay extends LoadingOverlay {
         onFinish.accept(result);
         if (mc.screen != null) {
             Window window = mc.getWindow();
-            mc.screen.init(window.getGuiScaledWidth(), window.getGuiScaledHeight());
+            mc.screen.init(mc, window.getGuiScaledWidth(), window.getGuiScaledHeight());
         }
         // 出错时原版会换上自己的加载画面，这块就用不到了
-        if (mc.getOverlay() != this) LoginEvents.disposeLater(this);
+        if (mc.getOverlay() != this) {
+            releaseEarlyWindow();
+            LoginEvents.disposeLater(this);
+        }
+    }
+
+    /** NeoForge 的早期加载画面：它的加载画面本来在退场时关掉它，换成这块以后由这里关。 */
+    private void releaseEarlyWindow() {
+        if (earlyProgress != null) earlyProgress.complete();
+        if (earlyWindow != null) earlyWindow.close();
+        earlyProgress = null;
+        earlyWindow = null;
     }
 
     private void advance() {
@@ -169,27 +190,29 @@ public final class LoginOverlay extends LoadingOverlay {
     // ------------------------------------------------------------------ 绘制
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float a) {
         if (disposed) return;
         advance();
+        checkDone();
+        if (mc.getOverlay() != this) return;
         text.beginFrame();
         if (art == null) art = new LoginArt();
 
         float exit = exitAt < 0 ? 0 : (time - exitAt) / FADE_OUT;
         if (exit >= 1) {
-            if (mc.screen != null) mc.screen.extractRenderStateWithTooltipAndSubtitles(graphics, mouseX, mouseY, a);
+            if (mc.screen != null) mc.screen.render(graphics, mouseX, mouseY, a);
             mc.setOverlay(null);
+            releaseEarlyWindow();
             LoginEvents.disposeLater(this);
             return;
         }
         float alpha = 1;
         if (exitAt >= 0) {
-            if (mc.screen != null) mc.screen.extractRenderStateWithTooltipAndSubtitles(graphics, 0, 0, a);
-            graphics.nextStratum();
+            if (mc.screen != null) mc.screen.render(graphics, 0, 0, a);
             alpha = 1 - ease(exit);
-        } else {
-            mc.gameRenderer.getGameRenderState().guiRenderState.clearColorOverride = 0xFF000000 | BACKGROUND;
         }
+        // 界面的东西是攒着画的，先画掉，下面立即画的才会盖在上面
+        graphics.flush();
 
         Window window = mc.getWindow();
         Ui ui = new Ui(graphics, window.getGuiScale(), window.getWidth(), window.getHeight());
@@ -197,6 +220,7 @@ public final class LoginOverlay extends LoadingOverlay {
         drawScene(ui, alpha, tt);
         drawLoading(ui, alpha, tt);
         drawTitle(ui, alpha, tt);
+        ui.end();
     }
 
     // ---- 场景
@@ -236,8 +260,7 @@ public final class LoginOverlay extends LoadingOverlay {
         Vector3f target = new Vector3f(o.focus).add(new Vector3f(right).mul(o.lateral));
 
         float aspect = ui.w / ui.h;
-        boolean zeroToOne = RenderSystem.getDevice().isZZeroToOne();
-        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(o.fov), aspect, 0.05f, 300f, zeroToOne);
+        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(o.fov), aspect, 0.05f, 300f, false);
         Matrix4f view = new Matrix4f().lookAt(eye, target, new Vector3f(0, 1, 0));
 
         float flare = (1 - AlexRig.smooth(0, 0.9f, tt)) * (0.92f + 0.08f * (float) Math.sin(time * 1.3));
@@ -259,7 +282,7 @@ public final class LoginOverlay extends LoadingOverlay {
                 0.85f * flare,
                 glitch(tt), glitchCount * 17.31f + (float) Math.floor(time * 18) * 0.731f);
 
-        GpuTextureView output = null;
+        int output = 0;
         if (scene == null && !sceneFailed) {
             try {
                 scene = new LoginScene(mc, rig);
@@ -270,7 +293,8 @@ public final class LoginOverlay extends LoadingOverlay {
         }
         if (scene != null) {
             try {
-                if (scene.render(frame, (int) ui.w, (int) ui.h)) output = scene.output();
+                scene.render(frame, (int) ui.w, (int) ui.h);
+                output = scene.output();
             } catch (Throwable t) {
                 sceneFailed = true;
                 scene.close();
@@ -278,8 +302,8 @@ public final class LoginOverlay extends LoadingOverlay {
                 EndfieldLogin.LOG.error("Login scene failed to render; showing a plain background", t);
             }
         }
-        if (output != null) {
-            ui.image(output, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST), 0, 0, ui.w, ui.h, 0, 1, 1, 0, Ui.argb(alpha, 0xFFFFFF));
+        if (output != 0) {
+            ui.image(output, 0, 0, ui.w, ui.h, 0, 1, 1, 0, Ui.argb(alpha, 0xFFFFFF));
         } else {
             ui.rect(0, 0, ui.w, ui.h, Ui.argb(alpha, BACKGROUND));
         }
@@ -394,7 +418,7 @@ public final class LoginOverlay extends LoadingOverlay {
                 if (glitch > 0.35f && r < glitch * 0.5f) continue;
                 float off = (hash(i * 17 + seed * 7) - 0.5f) * 90 * s * glitch * glitch;
                 float v0 = i / (float) slices, v1 = (i + 1) / (float) slices;
-                ui.image(art.title.view(), art.title.sampler(), tx + off, ty + th * v0, tw, th * (v1 - v0), 0, 1, v0, v1,
+                ui.image(art.title, tx + off, ty + th * v0, tw, th * (v1 - v0), 0, 1, v0, v1,
                         Ui.argb(alpha * Math.min(1, title * 1.6f), 0xFFFFFF));
             }
             // 标题外面一圈细框
@@ -468,7 +492,7 @@ public final class LoginOverlay extends LoadingOverlay {
             float y = cy + (-33 + i * 5) * s;
             ui.rect(0, y, 150 * s, y + Math.max(1, s), Ui.argb(a * 0.35f, 0x6B6200));
         }
-        ui.text(text.get("SYNC // 26.1", 9 * s, true, 0.08f), 10 * s, cy - 56 * s, 0, Ui.argb(a * 0.7f, 0x3A3A3A));
+        ui.text(text.get("SYNC // 1.21.1", 9 * s, true, 0.08f), 10 * s, cy - 56 * s, 0, Ui.argb(a * 0.7f, 0x3A3A3A));
     }
 
     private static void cross(Ui ui, float x, float y, float s, int color) {
@@ -483,6 +507,7 @@ public final class LoginOverlay extends LoadingOverlay {
     void dispose() {
         if (disposed) return;
         disposed = true;
+        releaseEarlyWindow();
         text.close();
         if (scene != null) scene.close();
         if (art != null) art.close();
