@@ -1,0 +1,33 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+group = 'dev.endfieldlogin'
+version = mod_version
+base { archivesName = mod_id }
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+neoForge {
+    version = neo_version
+    runs {
+        client {
+            client()
+            // 开发时把加载画面的调试开关打开：见 LoginDebug
+            systemProperty 'endfield_login.debug', providers.gradleProperty('loginDebug').getOrElse('')
+            programArguments.addAll '--width', '1600', '--height', '900'
+        }
+        configureEach { logLevel = org.slf4j.event.Level.INFO }
+    }
+    mods { endfield_login { sourceSet sourceSets.main } }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+// 生成 logo、标题等贴图的小工具（Java2D 单文件程序），产物写进 src/main/resources，提交时连同贴图一起提交
+tasks.register('genAssets', Exec) {
+    group = 'endfield'
+    description = 'Regenerate logo/title textures with tools/GenAssets.java'
+    def launcher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    doFirst { commandLine launcher.get().executablePath.asFile.absolutePath, 'tools/GenAssets.java', 'src/main/resources/assets/endfield_login/textures/gui/login' }
+}

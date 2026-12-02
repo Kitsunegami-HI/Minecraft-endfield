@@ -1,0 +1,27 @@
+license="MIT"
+
+[[mixins]]
+config="endfield_login.mixins.json"
+
+[[mods]]
+modId="endfield_login"
+version="0.1.0"
+displayName="Endfield Login Screen"
+description='''
+把游戏启动时的 Mojang 加载画面换成终末地风格的登录画面：坐着的 Alex 剪影、滚动的全景风景、加载完成后转到正面走路，点击任意位置进入标题界面。
+只替换启动时那一次，之后重载资源包的加载画面保持原样。
+'''
+
+[[dependencies.endfield_login]]
+modId="neoforge"
+type="required"
+versionRange="[26.1.2,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.endfield_login]]
+modId="minecraft"
+type="required"
+versionRange="[26.1.2]"
+ordering="NONE"
+side="CLIENT"
