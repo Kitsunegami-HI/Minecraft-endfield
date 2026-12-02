@@ -179,6 +179,9 @@ void main() {
         // 只有形状：剪影里不带模型自己的任何纹理和明暗，只按屏幕高度往下渐暗（脚边暗、头顶亮）
         float lower = mix(0.5, 1.0, smoothstep(0.04, 0.72, uv.y));
         vec3 inside = scenery * lower;
+        // 全景图里接近白色的天空会和浅灰的底融成一片，剪影就看不出形状了：太亮的地方压暗一点、偏成天蓝
+        float bright = dot(inside, vec3(0.2126, 0.7152, 0.0722));
+        inside = mix(inside, inside * vec3(0.70, 0.82, 0.97), smoothstep(0.55, 0.92, bright));
 
         // 朝着光的那一侧描一道细亮边：往光源方向挪几个像素，那里已经出了剪影就是边
         vec2 toward = (Flare.xy - suv) * Screen.xy;
